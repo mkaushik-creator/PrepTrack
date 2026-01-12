@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Study Sessions — PrepTrack</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+  <!-- Header -->
+  <header>
+    <div class="brand row">
+      <div class="logo">PT</div>
+      PrepTrack
+    </div>
+    <nav>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="subjects.html">Subjects</a>
+      <a href="generate.html">Generate Plan</a>
+      <a href="calendar.html">Calendar</a>
+      <a href="session.html" class="active">Sessions</a>
+    </nav>
+  </header>
+
+  <!-- Hero -->
+  <section class="section-header">
+    <h1>Study Sessions</h1>
+    <p>Plan and track your study sessions here.</p>
+  </section>
+
+  <main class="container">
+    <!-- Add Session Form -->
+    <div class="card">
+      <h3 class="form-title">Add Study Session</h3>
+      <form id="sessionForm">
+        <div class="form-row">
+          <label for="subject">Subject</label>
+          <select id="subject" required></select>
+        </div>
+        <div class="form-row">
+          <label for="topic">Topic</label>
+          <select id="topic" required></select>
+        </div>
+        <div class="form-row">
+          <label for="date">Date</label>
+          <input type="date" id="date" required>
+        </div>
+        <div class="form-row row">
+          <button type="submit" class="btn btn-primary"><i class="fa fa-plus"></i> Add</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Sessions List -->
+    <div class="card" style="margin-top:1.5rem;">
+      <div class="flex-between">
+        <h3 class="form-title">Your Sessions</h3>
+        <select id="statusFilter" class="btn btn-ghost">
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+      <ul id="sessionList" class="list"></ul>
+    </div>
+  </main>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000/api";
+    const token = localStorage.getItem("access");
+    let allSessions = [];
+
+    // === Load subjects ===
+    async function loadSubjects() {
+      const res = await fetch(`${API_BASE}/subjects/`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const subjects = res.ok ? await res.json() : [];
+      const subjectSelect = document.getElementById("subject");
+
+      subjectSelect.innerHTML = subjects
+        .map(s => `<option value="${s.id}">${s.name}</option>`)
+        .join("");
+
+      if (subjects.length) {
+        loadTopics(subjects[0].id);
+      }
+
+      subjectSelect.addEventListener("change", e => loadTopics(e.target.value));
+    }
+
+    // === Load topics for subject ===
+    async function loadTopics(subjectId) {
+      const res = await fetch(`${API_BASE}/subjects/${subjectId}/topics/`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const topics = res.ok ? await res.json() : [];
+      const topicSelect = document.getElementById("topic");
+
+      topicSelect.innerHTML = topics
+        .map(t => `<option value="${t.id}">${t.title}</option>`)
+        .join("");
+    }
+
+    // === Fetch sessions ===
+    async function fetchSessions() {
+      const res = await fetch(`${API_BASE}/sessions/`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      allSessions = res.ok ? await res.json() : [];
+      renderSessions();
+    }
+
+    // === Render sessions ===
+    function renderSessions() {
+      const list = document.getElementById("sessionList");
+      const filter = document.getElementById("statusFilter").value;
+
+      let sessions = allSessions;
+      if (filter !== "all") {
+        sessions = allSessions.filter(s => s.status === filter);
+      }
+
+      if (!sessions.length) {
+        list.innerHTML = "<li class='text-muted'>No sessions found.</li>";
+        return;
+      }
+
+      list.innerHTML = sessions.map(s => `
+        <li>
+          <strong>Topic ID: ${s.topic}</strong> on ${s.date}
+          <span class="badge">${s.status}</span>
+          ${
+            s.status === "pending"
+            ? `<button onclick="markDone(${s.id})" class="btn btn-sm btn-accent">✔ Done</button>`
+            : ""
+          }
+          <button onclick="deleteSession(${s.id})" class="btn btn-ghost btn-sm">🗑</button>
+        </li>
+      `).join("");
+    }
+
+    // === Add session ===
+    document.getElementById("sessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const topic = document.getElementById("topic").value;
+      const date = document.getElementById("date").value;
+
+      const res = await fetch(`${API_BASE}/sessions/`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ topic, date })
+      });
+
+      if (res.ok) {
+        document.getElementById("sessionForm").reset();
+        await fetchSessions();
+      } else {
+        alert("Error adding session");
+      }
+    });
+
+    // === Delete session ===
+    async function deleteSession(id) {
+      if (!confirm("Delete this session?")) return;
+      const res = await fetch(`${API_BASE}/sessions/${id}/`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (res.ok) fetchSessions();
+    }
+
+    // === Mark session done ===
+    async function markDone(id) {
+      const res = await fetch(`${API_BASE}/sessions/${id}/`, {
+        method: "PATCH",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ status: "completed" })
+      });
+      if (res.ok) fetchSessions();
+      else alert("Failed to update session");
+    }
+
+    document.getElementById("statusFilter").addEventListener("change", renderSessions);
+
+    // === Init ===
+    loadSubjects();
+    fetchSessions();
+  </script>
+</body>
+</html>
+
+
+
+
+

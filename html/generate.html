@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Generate Study Plan — PrepTrack</title>
+
+  <!-- Fonts & Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="../css/styles.css">
+  <style>
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.6);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    .modal-content {
+      background: #fff;
+      padding: 1.5rem;
+      border-radius: 8px;
+      max-width: 500px;
+      width: 90%;
+    }
+    .modal h3 { margin-top: 0; }
+    .modal ul { padding-left: 1.2rem; }
+    .close-btn {
+      float: right;
+      cursor: pointer;
+      font-size: 18px;
+      color: #555;
+    }
+    .view-btn {
+      font-size: 0.8rem;
+      margin-left: 0.5rem;
+      padding: 0.2rem 0.5rem;
+      border: none;
+      background: #eee;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .view-btn:hover { background: #ddd; }
+    .loading { color: #777; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="brand row">
+      <div class="logo">PT</div>
+      PrepTrack
+    </div>
+    <nav>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="subjects.html">Subjects</a>
+      <a href="generate.html" class="active">Generate Plan</a>
+      <a href="calendar.html">Calendar</a>
+    </nav>
+  </header>
+
+  <!-- Hero -->
+  <section class="section-header">
+    <h1>Generate Study Plan</h1>
+    <p>Create a daily study schedule tailored to your deadline date.</p>
+  </section>
+
+  <main class="container">
+
+    <!-- Subject Legend -->
+    <div class="card" style="margin-bottom:1.5rem;">
+      <h3 class="form-title">Subjects</h3>
+      <div id="subjectLegend" class="row" style="flex-wrap:wrap; gap:0.5rem;">
+        <span class="loading">Loading subjects...</span>
+      </div>
+    </div>
+
+    <!-- Plan Form -->
+    <div class="card">
+      <h3 class="form-title">Plan Setup</h3>
+      <form id="planForm">
+        <div class="form-row">
+          <label for="deadlineDate">Deadline Date</label>
+          <input type="date" id="deadlineDate" name="deadlineDate" required>
+        </div>
+
+        <div class="form-row">
+          <label>Subjects</label>
+          <div id="subjectCheckboxes" class="grid"></div>
+        </div>
+
+        <div class="form-row">
+          <label for="dailyHours">Daily Study Hours</label>
+          <input type="number" id="dailyHours" name="dailyHours" min="1" max="12" value="2" required>
+        </div>
+
+        <div class="form-row row">
+          <button type="submit" class="btn btn-primary">
+            <i class="fa fa-magic"></i> Generate Plan
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Preview -->
+    <div class="card" style="margin-top:1.5rem;">
+      <h3 class="form-title">Preview Schedule</h3>
+      <div id="planPreview" class="text-muted">
+        No plan generated yet. Fill the form above.
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal for topics -->
+  <div id="topicModal" class="modal">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeModal()">&times;</span>
+      <h3>Topics</h3>
+      <ul id="topicList"></ul>
+    </div>
+  </div>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000/api";
+const token = localStorage.getItem("access");
+let previewPlan = [];
+
+// === Pastel Color Helper ===
+function hashString(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return hash;
+}
+function pastelColor(str) {
+  const hash = hashString(str);
+  const hue = Math.abs(hash) % 360;
+  return `hsl(${hue}, 70%, 75%)`;
+}
+
+// === Load subjects from backend ===
+async function loadSubjects() {
+  try {
+    const res = await fetch(`${API_BASE}/subjects/`, {
+      headers: { "Authorization": `Bearer ${token}` }
+    });
+    const subjects = res.ok ? await res.json() : [];
+    const container = document.getElementById("subjectCheckboxes");
+
+    if (subjects.length === 0) {
+      container.innerHTML = "<p class='text-muted'>No subjects yet. Add some first.</p>";
+      document.getElementById("subjectLegend").innerHTML = "";
+      return;
+    }
+
+    container.innerHTML = subjects.map(s => `
+      <label class="row">
+        <input type="checkbox" name="subjects" value="${s.id}" checked>
+        ${s.name}
+        <button type="button" class="view-btn" onclick="viewTopics(${s.id}, '${s.name}')">View Topics</button>
+      </label>
+    `).join("");
+
+    renderLegend(subjects);
+  } catch (err) {
+    console.error("Subjects error:", err);
+    document.getElementById("subjectCheckboxes").innerHTML = "<p class='text-muted'>Failed to load subjects.</p>";
+  }
+}
+
+// === Render subject legend ===
+function renderLegend(subjects) {
+  const legendBox = document.getElementById("subjectLegend");
+  legendBox.innerHTML = subjects.map(subj => `
+    <span class="tag tag-dynamic" style="background:${pastelColor(subj.name)}">
+      ${subj.name}
+    </span>
+  `).join("");
+}
+
+// === View Topics in Modal ===
+async function viewTopics(subjectId, subjectName) {
+  try {
+    const res = await fetch(`${API_BASE}/subjects/${subjectId}/topics/`, {
+      headers: { "Authorization": `Bearer ${token}` }
+    });
+    const topics = res.ok ? await res.json() : [];
+
+    const topicList = document.getElementById("topicList");
+    topicList.innerHTML = topics.length > 0
+      ? topics.map(t => `<li>${t.title} — <em>${t.difficulty}</em></li>`).join("")
+      : `<li class="text-muted">No topics added yet for ${subjectName}.</li>`;
+
+    document.querySelector("#topicModal h3").innerText = `${subjectName} — Topics`;
+    document.getElementById("topicModal").style.display = "flex";
+  } catch (err) {
+    console.error("Topic error:", err);
+    alert("Failed to load topics");
+  }
+}
+
+function closeModal() {
+  document.getElementById("topicModal").style.display = "none";
+}
+
+// === Handle form submit (Preview only) ===
+document.getElementById("planForm").addEventListener("submit", async e => {
+  e.preventDefault();
+
+  const deadline_date = document.getElementById("deadlineDate").value;
+  const daily_hours = parseInt(document.getElementById("dailyHours").value, 10);
+  const subject_ids = Array.from(document.querySelectorAll("input[name=subjects]:checked"))
+    .map(cb => cb.value);
+
+  if (!deadline_date || subject_ids.length === 0) {
+    alert("Please select deadline date and subjects");
+    return;
+  }
+
+  const previewBox = document.getElementById("planPreview");
+  previewBox.innerHTML = "<p class='loading'>⏳ Generating plan...</p>";
+
+  try {
+    const res = await fetch(`${API_BASE}/generate-plan/`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ deadline_date, daily_hours, subject_ids })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+    let msg = data.error ? data.error : "Failed to generate plan.";
+    previewBox.innerHTML = `
+      <p class='text-danger'>❌ ${msg}</p>
+      <p class='text-muted'>👉 Increase the daily study hrs.</p>
+    `;
+    return;
+  }
+
+    previewPlan = data.plan || data;
+
+    // Group by date
+    const grouped = {};
+    previewPlan.forEach(p => {
+      if (!grouped[p.date]) grouped[p.date] = [];
+      grouped[p.date].push(p);
+    });
+
+    let html = "";
+    Object.keys(grouped).sort().forEach(date => {
+      html += `<div class="card" style="margin-bottom:1rem;"><h4>${date}</h4><ul>`;
+      grouped[date].forEach(p => {
+        const subjectName = p.subject_name || p.subject || "Unknown";
+        const topicName = p.topic || p.task || "General Study";
+        const difficulty = p.difficulty || "Normal";
+
+        html += `<li>
+          <span class="tag tag-dynamic" style="background:${pastelColor(topicName)}">
+            ${subjectName} — ${topicName} (${difficulty})
+          </span>
+          — <strong>${p.hours} hr${p.hours > 1 ? "s" : ""}</strong>
+        </li>`;
+      });
+      html += "</ul></div>";
+    });
+
+    // Save button
+    html += `<button id="savePlanBtn" class="btn btn-success save-btn" style="margin-top:1rem;">
+               <i class="fa fa-save"></i> Save This Plan
+             </button>`;
+
+    previewBox.innerHTML = html;
+
+    // Save plan
+    document.getElementById("savePlanBtn").addEventListener("click", async () => {
+      try {
+        await fetch(`${API_BASE}/plans/clear/`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+
+        for (const p of previewPlan) {
+          await fetch(`${API_BASE}/plans/`, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${token}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              subject: p.subject_id || p.subject,
+              date: p.date,
+              hours: p.hours,
+              task: p.task || p.topic || "Study Task"
+            })
+          });
+        }
+
+        alert("✅ Plan saved! Redirecting to calendar...");
+        window.location.href = "calendar.html";
+      } catch (err) {
+        console.error("Save error:", err);
+        alert("Failed to save plan");
+      }
+    });
+
+  } catch (err) {
+    console.error("Plan error:", err);
+    previewBox.innerHTML = "<p class='text-muted'>❌ Failed to generate plan.</p>";
+  }
+});
+
+// === Init ===
+loadSubjects();
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

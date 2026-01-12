@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Calendar — PrepTrack</title>
+
+  <!-- Fonts & Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="../css/styles.css">
+  <style>
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 1.25rem;
+      margin-top: 1rem;
+    }
+    .calendar-day {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1rem;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      transition: transform 0.2s ease;
+    }
+    .calendar-day:hover { transform: translateY(-3px); }
+    .calendar-day h3 { margin-bottom: 0.75rem; font-size: 1.1rem; color: #444; }
+    .calendar-session {
+      background: #f6f8fa;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      margin-bottom: 0.4rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+    .calendar-session:hover { background: #e9f3ff; }
+    .calendar-session.completed {
+      text-decoration: line-through;
+      background: #d4edda;
+      color: #155724;
+    }
+    .subject-tag {
+      display: inline-block;
+      padding: 2px 6px;
+      margin-left: 6px;
+      font-size: 0.75rem;
+      border-radius: 4px;
+      font-weight: 600;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand row">
+    <div class="logo">PT</div>
+    PrepTrack
+  </div>
+  <nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generate.html">Generate Plan</a>
+    <a href="calendar.html" class="active">Calendar</a>
+  </nav>
+</header>
+
+<section class="section-header">
+  <h1>Study Calendar</h1>
+  <p>Track your planned sessions day by day.</p>
+</section>
+
+<main class="container">
+  <div id="calendarGrid" class="calendar-grid"></div>
+</main>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000/api";
+const token = localStorage.getItem("access");
+if (!token) {
+  alert("Please login first.");
+  window.location.href = "login.html";
+}
+
+const subjectColors = {};
+
+// === Stable Color Generator ===
+function hashString(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return hash;
+}
+function pastelColor(str) {
+  const hash = hashString(str.toString());
+  const hue = Math.abs(hash) % 360;
+  return `hsl(${hue},70%,55%)`;
+}
+
+function getSubjectColor(subjectId, subjectName) {
+  if (!subjectColors[subjectId]) {
+    subjectColors[subjectId] = pastelColor(subjectName || subjectId);
+  }
+  return subjectColors[subjectId];
+}
+
+// === Fetch all plans ===
+async function fetchPlans() {
+  const res = await fetch(`${API_BASE}/plans/`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return res.ok ? await res.json() : [];
+}
+
+// === Toggle session completion ===
+async function toggleSession(id, completed) {
+  try {
+    const res = await fetch(`${API_BASE}/plans/${id}/`, {
+      method: "PATCH",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ completed })
+    });
+    if (!res.ok) throw new Error("Failed to update session");
+
+    // 🔄 Refresh dashboard data immediately after update
+    if (window.localStorage) {
+      localStorage.setItem("dashboardNeedsUpdate", "true");
+    }
+
+  } catch (err) {
+    console.error("Error toggling session:", err);
+    alert("Could not update session.");
+  }
+}
+
+// === Render calendar ===
+async function renderCalendar() {
+  const plans = await fetchPlans();
+  const grid = document.getElementById("calendarGrid");
+  grid.innerHTML = "";
+
+  if (!plans.length) {
+    grid.innerHTML = "<p class='text-muted'>No plans saved yet. Generate and save one first.</p>";
+    return;
+  }
+
+  const grouped = {};
+  plans.forEach(p => {
+    if (!grouped[p.date]) grouped[p.date] = [];
+    grouped[p.date].push(p);
+  });
+
+  Object.keys(grouped).sort().forEach(date => {
+    const dayBox = document.createElement("div");
+    dayBox.className = "calendar-day";
+    dayBox.innerHTML = `<h3>${date}</h3>`;
+
+    grouped[date].forEach(p => {
+      const cell = document.createElement("div");
+      cell.className = "calendar-session" + (p.completed ? " completed" : "");
+      cell.innerHTML = `
+        ${p.task} — ${p.hours} hrs
+        <span class="subject-tag" style="background:${getSubjectColor(p.subject, p.subject_name)}">
+          ${p.subject_name || "Subject"}
+        </span>
+      `;
+      cell.addEventListener("click", async () => {
+        const newCompleted = !p.completed;
+        cell.classList.toggle("completed", newCompleted);
+        p.completed = newCompleted;
+        await toggleSession(p.id, newCompleted);
+      });
+
+      dayBox.appendChild(cell);
+    });
+
+    grid.appendChild(dayBox);
+  });
+}
+
+renderCalendar();
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  

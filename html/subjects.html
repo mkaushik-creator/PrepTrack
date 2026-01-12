@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Subjects — PrepTrack</title>
+
+  <!-- Fonts & Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Your Styles -->
+  <link rel="stylesheet" href="../css/styles.css">
+  <style>
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    .subject-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Page Header -->
+  <header>
+    <div class="brand row">
+      <div class="logo">PT</div>
+      PrepTrack
+    </div>
+    <nav>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="subjects.html" class="active">Subjects</a>
+      <a href="generate.html">Generate Plan</a>
+      <a href="calendar.html">Calendar</a>
+    </nav>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="section-header">
+    <h1>Subjects</h1>
+    <p>Manage your study subjects here.</p>
+  </section>
+
+  <main class="container">
+
+    <!-- Add Subject Form -->
+    <div class="card">
+      <h3 class="form-title">Add Subject</h3>
+      <form id="subjectForm">
+        <div class="form-row">
+          <label for="subjectName">Subject Name</label>
+          <input type="text" id="subjectName" name="subjectName" required placeholder="e.g. Mathematics">
+        </div>
+        <div class="form-row row">
+          <button type="submit" class="btn btn-primary"><i class="fa fa-plus"></i> Add</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Subject List -->
+    <div class="card" style="margin-top:1.5rem;">
+      <h3 class="form-title">Your Subjects</h3>
+      <ul id="subjectList" class="grid" style="gap:0.75rem;list-style:none;padding-left:0;">
+        <!-- populated by JS -->
+      </ul>
+    </div>
+
+  </main>
+
+<script>
+  const API_BASE = "http://127.0.0.1:8000/api";
+  const token = localStorage.getItem("access");
+
+  // === Stable Color Generator ===
+  function hashString(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return hash;
+  }
+  function pastelColor(str) {
+    const hash = hashString(str.toString());
+    const hue = Math.abs(hash) % 360;
+    return `hsl(${hue}, 70%, 55%)`;
+  }
+
+  // Load subjects from backend
+  async function fetchSubjects() {
+    try {
+      const res = await fetch(`${API_BASE}/subjects/`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error("Failed to fetch subjects");
+      return await res.json();
+    } catch (err) {
+      console.error("Error fetching subjects:", err);
+      return [];
+    }
+  }
+
+  // Render subject list
+  async function renderSubjects() {
+    const list = document.getElementById("subjectList");
+    list.innerHTML = "<li>Loading...</li>";
+    const subjects = await fetchSubjects();
+
+    if (subjects.length === 0) {
+      list.innerHTML = "<li class='text-muted'>No subjects added yet.</li>";
+      return;
+    }
+
+    list.innerHTML = subjects.map(s => {
+      const color = pastelColor(s.name);
+      return `
+        <li class="row" style="justify-content:space-between;align-items:center;">
+          <a href="topics.html?subject=${s.id}&name=${encodeURIComponent(s.name)}">
+            <span class="tag" style="background:${color}">${s.name}</span>
+          </a>
+          <div class="subject-actions">
+            <button onclick="goToTopics(${s.id}, '${s.name}')" class="btn btn-sm btn-secondary">
+              <i class="fa fa-plus"></i> Add Topics
+            </button>
+            <button onclick="deleteSubject(${s.id})" class="btn btn-ghost btn-sm">
+              <i class="fa fa-trash"></i>
+            </button>
+          </div>
+        </li>
+      `;
+    }).join("");
+  }
+
+  // Add subject
+  document.getElementById("subjectForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = document.getElementById("subjectName").value.trim();
+    if (!name) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/subjects/`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ name })
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert("Error: " + JSON.stringify(err));
+        return;
+      }
+
+      document.getElementById("subjectForm").reset();
+      renderSubjects();
+    } catch (err) {
+      console.error("Error adding subject:", err);
+    }
+  });
+
+  // Delete subject
+  async function deleteSubject(id) {
+    if (!confirm("Delete this subject?")) return;
+    try {
+      const res = await fetch(`${API_BASE}/subjects/${id}/`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (res.ok) {
+        renderSubjects();
+      } else {
+        alert("Failed to delete subject");
+      }
+    } catch (err) {
+      console.error("Error deleting subject:", err);
+    }
+  }
+
+  // Redirect to topics page
+  function goToTopics(subjectId, subjectName) {
+    window.location.href = `topics.html?subject=${subjectId}&name=${encodeURIComponent(subjectName)}`;
+  }
+
+  // Initial render
+  renderSubjects();
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+

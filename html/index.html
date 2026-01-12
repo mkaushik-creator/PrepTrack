@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PrepTrack — Home</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Global Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="index.html">PrepTrack</a>
+      <button id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation">☰</button>
+      <nav class="top-nav" id="top-nav">
+        <a href="dashboard.html">Dashboard</a>
+        <a href="subjects.html">Subjects</a>
+        <a href="calendar.html">Calendar</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Layout with sidebar -->
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav>
+        <a href="dashboard.html" class="active">📊 Dashboard</a>
+        <a href="subjects.html">📚 Subjects</a>
+        <a href="calendar.html">🗓 Calendar</a>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="page-content">
+      <section class="hero card">
+        <h1>Plan, practice, and keep your streak.</h1>
+        <p class="lead">A minimal study planner prototype — static frontend built with HTML & CSS.</p>
+        <div class="actions mt-2">
+          <a href="dashboard.html" class="btn btn-primary">Open Dashboard</a>
+          <a href="subjects.html" class="btn btn-secondary">Manage Subjects</a>
+        </div>
+      </section>
+
+      <section class="grid grid-3 mt-2">
+        <article class="card">
+          <h3>Today's Sessions</h3>
+          <p>2 sessions scheduled</p>
+        </article>
+        <article class="card">
+          <h3>Streak</h3>
+          <p>3 days</p>
+        </article>
+        <article class="card">
+          <h3>Generate Plan</h3>
+          <p>Generate a study plan from the dashboard</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">© PrepTrack</div>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
+
+
